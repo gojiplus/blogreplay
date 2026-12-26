@@ -4,3 +4,10 @@ __pycache__/
 .DS_Store
 .env
 *.tmp
+
+# Local evidence includes original query strings and third-party session redirects.
+audit/evidence/
+audit/*/by-post.csv
+audit/runs/
+data/observed.csv
+data/unresolved.csv

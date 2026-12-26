@@ -1,0 +1,71 @@
+# Historical evidence
+
+The optional audit is separate from the posting bot. Use the project root
+as the working directory. The bot only reads data/posts.csv and its state.
+The [2004 review](../audit/) is a first pass. Its tables are preserved,
+including the original findings when subsequent checks differ.
+
+## Source records
+
+* data/wordpress/ holds a dated receipt per collector attempt. The public
+  API supplies the original title, ID, permalink, date and rendered post.
+  Parse only outbound anchors in memory. Do not retain bodies or comments.
+  A denial is an observation about access. It says nothing about post count.
+* audit/evidence/2004-anchors.csv records the original indexed archive
+  readings. The index may normalize schemes and escapes. Link numbers are
+  from the index for that page. The initial review has day precision and no
+  raw HTTP log. The existing CSVs and Git history are the evidence for it.
+* For historical comparisons, history.index reads sorted [Common Crawl
+  indexes](https://commoncrawl.org/cdxj-index) using byte ranges.
+  history.captures reads the selected WARC records, retaining only post
+  metadata, links, index digest, capture date, file name, byte range and
+  request outcome. A digest locates the observation in the capture logs.
+  It does not establish what is currently on WordPress.
+* Each lychee run has a UTC start directory, exact input, command, completion
+  time and JSON output. The check reference is the path, result group and
+  input line. The pilot omitted success detail, so its inputs were rechecked.
+  HTTP 404 and 410 indicate missing targets at check time. A homepage or HTML
+  redirect from a PDF needs review. A timeout, access denial or parser mismatch
+  is inconclusive. A successful HTTP response does not establish relevance.
+* Editorial judgments are keyed to a post ID, anchor position and domain.
+  Review the anchor against the post and earlier versions. A topic match alone
+  cannot establish spam. Compare domain and visible wording separately.
+* The Internet Archive availability responses retain both the date requested
+  and the actual snapshot date. A suggested snapshot may postdate an edit.
+  Confirm identity and content before recommending any change.
+
+## Reproduce
+
+Install history/requirements.txt and lychee. Local evidence packages include
+original query strings and redirect histories. Keep them private. Extract a
+package into a separate directory to reproduce its tables. To refresh a work
+copy, run these commands in order. They do not publish or edit the blog.
+
+```sh
+python -m history.report
+python -m history.check 200 1
+python -m history.recover
+python -m history.report
+python -m history.compare
+python -m history.recover --citations
+python -m history.report
+```
+
+The first report builds a queue from the supplied evidence. The check command
+takes a batch size and number of batches. Respect source restrictions and
+retry delays. Stop on access blocks. To add historical metadata when access
+permits, run `python -m history.index YEAR-WEEK` with a published crawl ID,
+then `python -m history.captures 10` for up to ten unfinished records.
+The first run of the downloader encountered a block after 924 captures.
+Its log retains 760 denials. Subsequent runs stop at the first denial.
+
+## Outputs
+
+data/observed.csv contains metadata observed in the live inventory or a dated
+capture. data/unresolved.csv lists candidate paths with no such observation.
+Neither is the publishing queue. Use the three by-post.csv files under audit
+to trace a post to each original URL, destination check, spam finding or
+proposed replacement. A blank new_link means no candidate was established.
+Spam suspects are excluded from repair proposals. Counts are occurrences
+unless explicitly labeled unique targets. A post with zero external links
+still appears in the metadata. Missing posts are not zero-link posts.

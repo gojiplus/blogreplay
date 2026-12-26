@@ -1,0 +1,313 @@
+"""Join observed citations to dated evidence. Offline and reproducible."""
+
+import csv
+import json
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from history.captures import choices
+from history.check import CHECKS, ROOT, documents, wordpress
+from history.recover import LOOKUPS, REVIEW
+
+AUDIT = ROOT.parent
+
+
+def read(path):
+    with Path(path).open(newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def write(path, rows):
+    rows = list(rows)
+    if not rows:
+        raise ValueError(f"No rows for {path}")
+    path = Path(path)
+    temp = path.with_suffix(".tmp")
+    with temp.open("w", newline="") as f:
+        w = csv.DictWriter(f, rows[0], lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+    temp.replace(path)
+    print(path, len(rows))
+
+
+def lookup():
+    snapshots = {}
+    for file in sorted(LOOKUPS.glob("*.jsonl")):
+        for i, line in enumerate(file.open(), 1):
+            q = json.loads(line)
+            r = q.get("response", {})
+            closest = r.get("archived_snapshots", {}).get("closest", {})
+            link = closest.get("url", "").replace(
+                "http://web.archive.org/", "https://web.archive.org/"
+            )
+            if not closest.get("available") or str(closest.get("status")) != "200":
+                link = ""
+            status = (
+                "unverified"
+                if link
+                else (
+                    "no snapshot returned"
+                    if r and not r.get("error")
+                    else "lookup failed"
+                )
+            )
+            snapshots[q["purpose"], q["url"]] = (link, status, f"{file}:{i}")
+    return snapshots
+
+
+def url_key(url):
+    u = urlsplit(url)
+    return (
+        u.scheme,
+        (u.hostname or "").encode("idna"),
+        u.port,
+        unquote(u.path or "/"),
+        unquote(u.query),
+    )
+
+
+def classify(code, final, original):
+    if code in (404, 410):
+        return "missing"
+    if code in (401, 403, 429):
+        return "access restricted"
+    if not code or not 200 <= code < 300:
+        return "inconclusive"
+    if final:
+        host = urlsplit(final).hostname
+        if host in {"accounts.google.com", "login.microsoftonline.com"}:
+            return "login page"
+        if host in {"www.hugedomains.com", "www.networksolutions.com"}:
+            return "wrong destination"
+        if urlsplit(final).path in ("", "/") and urlsplit(original).path.strip("/"):
+            return "review redirect"
+        if urlsplit(original).path.lower().endswith(".pdf") and not urlsplit(
+            final
+        ).path.lower().endswith(".pdf"):
+            return "review redirect"
+    return "reachable"
+
+
+def checks():
+    for path in sorted(CHECKS.glob("*/result.json")):
+        meta = json.loads(path.with_name("meta.json").read_text())
+        inputs = path.with_name("input.txt").read_text().splitlines()
+        report = json.loads(path.read_text())
+        for key in ["success_map", "error_map", "timeout_map", "excluded_map"]:
+            for item in report.get(key, {}).get("input.txt", []):
+                line = item["span"]["line"]
+                original = inputs[line - 1]
+                status = item["status"]
+                code = status.get("code")
+                chain = item.get("redirects", {}).get("redirects", [])
+                final = chain[-1]["url"] if chain else ""
+                category = classify(code, final, original)
+                if url_key(original) != url_key(item["url"]):
+                    category = "check URL mismatch"
+                yield original, dict(
+                    category=category,
+                    http=code or "",
+                    redirect=final,
+                    checked_by_utc=meta["checked_until"],
+                    check_record=f"{path}:{key}:{line}",
+                )
+
+
+def observations():
+    posts = {}
+    with open("data/posts.csv") as f:
+        for p in csv.DictReader(f):
+            posts[p["url"]] = dict(
+                post_id=p["id"],
+                published=p["published"],
+                post_title=p["title"],
+                post_url=p["url"],
+                source="data/posts.csv",
+                observed="2026-12-25" if p["published"].startswith("2004") else "",
+            )
+    anchors = defaultdict(list)
+    for a in read(ROOT / "2004-anchors.csv"):
+        anchors[a["post"]].append(
+            dict(
+                number=a["link_number"],
+                anchor=a["anchor"],
+                href=a["target"],
+                target=a["target"],
+            )
+        )
+        posts[a["post"]]["source"] = a["source"]
+    for path, event in wordpress():
+        for p in event["posts"]:
+            if p["url"] in posts:
+                posts[p["url"]].update(source=str(path), observed=event["observed"])
+                anchors[p["url"]] = p["links"]
+    latest = {}
+    for row in documents():
+        for p in row.get("posts", []):
+            url = p["url"]
+            if url in posts or (url in latest and latest[url][0] >= row["capture"]):
+                continue
+            latest[url] = (row["capture"], row["digest"], p)
+    for url, (stamp, digest, p) in latest.items():
+        posts[url] = dict(
+            post_id=p["id"],
+            published=p["published"],
+            post_title=p["title"],
+            post_url=url,
+            source=f"Common Crawl {digest}",
+            observed=stamp,
+        )
+        anchors[url] = p["links"]
+    ordered = sorted(posts.values(), key=lambda p: (p["published"], p["post_id"]))
+    return ordered, anchors
+
+
+def comparisons():
+    out = {}
+    for path in sorted((ROOT / "comparisons").glob("*.jsonl")):
+        for i, line in enumerate(path.open(), 1):
+            data = json.loads(line)
+            for item in data.get("review", []):
+                if item["domain_present"]:
+                    status = "same domain in capture"
+                elif item["anchor_present"]:
+                    status = "anchor remains without domain"
+                else:
+                    status = "anchor and domain absent"
+                out[data["url"], item["original_link"]] = (
+                    status,
+                    f"{path}:{i}",
+                    data["snapshot"],
+                )
+    return out
+
+
+def build():
+    posts, anchors = observations()
+    write("data/observed.csv", posts)
+    observed = {urlsplit(r["post_url"]).path for r in posts}
+    pending = {}
+    for x in choices():
+        path = urlsplit(x["url"]).path
+        if (
+            path not in observed
+            and len(path.strip("/").split("/")) == 4
+            and path.split("/")[3].isdigit()
+        ):
+            pending[path] = dict(
+                path=path,
+                archive_capture=x["ts"],
+                archive_digest=x["digest"],
+                bluesky_post="",
+            )
+    for x in read("data/bluesky-links.csv"):
+        path = urlsplit(x["url"]).path
+        if path not in observed:
+            pending.setdefault(
+                path,
+                dict(path=path, archive_capture="", archive_digest="", bluesky_post=""),
+            )["bluesky_post"] = x["bluesky_post"]
+    write("data/unresolved.csv", [pending[p] for p in sorted(pending)])
+    checked = dict(checks())
+    old = {r["target"]: r for r in read(AUDIT / "broken-links/checks.csv")}
+    candidates = {r["target"]: r for r in read(AUDIT / "replacements/candidates.csv")}
+    spam = {(r["post"], r["target"]): r for r in read(AUDIT / "spam-links/review.csv")}
+    judgments = {(r["id"], r["number"], r["domain"]): r for r in read(REVIEW)}
+    snapshots = lookup()
+    with (ROOT / "2004-wayback.jsonl").open() as f:
+        for i, line in enumerate(f, 1):
+            u, code, label, location = json.loads(line)
+            if code == 200 and label:
+                candidates[u]["status"] = (
+                    "image response" if label == "image/gif" else "page title checked"
+                )
+                candidates[u]["ref"] = f"audit/evidence/2004-wayback.jsonl:{i}"
+    comparison = comparisons()
+    citations = []
+    repairs = []
+    flagged = []
+    for p in posts:
+        url = p["post_url"]
+        for a in anchors[url]:
+            target = a["target"]
+            original = old.get(target, {})
+            test = checked.get(
+                target,
+                dict(
+                    category="unchecked",
+                    http="",
+                    redirect="",
+                    checked_by_utc="",
+                    check_record="",
+                ),
+            )
+            row = dict(
+                **p,
+                link_number=a["number"],
+                anchor=a["anchor"],
+                original_link=a["href"],
+                resolved_link=target,
+                **test,
+                prior_finding=original.get("finding", ""),
+            )
+            citations.append(row)
+            review = spam.get((url, target)) or judgments.get(
+                (p["post_id"], str(a["number"]), urlsplit(target).hostname)
+            )
+            if review:
+                link, status, ref = snapshots.get(
+                    ("revision", url), ("", "not checked", "")
+                )
+                observed, source, copy = comparison.get(
+                    (url, a["href"]), ("not compared", "", "")
+                )
+                flagged.append(
+                    dict(
+                        **row,
+                        topic=review.get("category", "commercial insertion"),
+                        assessment=review["assessment"],
+                        comparison_copy=copy
+                        or link
+                        or review.get("comparison_copy", ""),
+                        comparison_result=observed,
+                        comparison_record=source,
+                        lookup_result=status,
+                        evidence=ref,
+                    )
+                )
+                continue
+            if target in candidates:
+                c = candidates[target]
+                new, status, ref = (
+                    c["archive_candidate"],
+                    c["status"],
+                    c.get("ref", "audit/replacements/candidates.csv"),
+                )
+            elif test["category"] in {
+                "missing",
+                "wrong destination",
+                "review redirect",
+            }:
+                new, status, ref = snapshots.get(
+                    ("citation", target), ("", "not checked", "")
+                )
+            else:
+                continue
+            repairs.append(
+                dict(
+                    **row,
+                    new_link=new,
+                    replacement_type="Wayback" if new else "unresolved",
+                    verification=status,
+                    evidence=ref,
+                )
+            )
+    write(AUDIT / "broken-links/by-post.csv", citations)
+    write(AUDIT / "spam-links/by-post.csv", flagged)
+    write(AUDIT / "replacements/by-post.csv", repairs)
+
+
+if __name__ == "__main__":
+    build()

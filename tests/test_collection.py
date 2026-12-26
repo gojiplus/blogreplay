@@ -99,3 +99,48 @@ def test_replacement_candidates():
             "page title matched",
             "PDF title and four authors matched",
         }
+
+
+def test_wordpress_evidence(monkeypatch, tmp_path):
+    import httpx
+
+    first = inventory.read()[0]
+    monkeypatch.chdir(tmp_path)
+    inventory.CSV.parent.mkdir()
+    inventory.write([first])
+    collect.PROGRESS.write_text(
+        json.dumps(dict(status="ready", page=1, next_request=0))
+    )
+
+    def reply(request):
+        assert request.url.params["_fields"] == "id,date,title,link,content.rendered"
+        return httpx.Response(
+            200,
+            headers={"X-WP-Total": "1", "X-WP-TotalPages": "1"},
+            json=[
+                dict(
+                    id=123,
+                    title={"rendered": "A &amp; B"},
+                    link="https://example.org/a/",
+                    date="2005-01-01T10:00:00",
+                    content={
+                        "rendered": "<p>Leave out this sentence. "
+                        '<a href="https://external.org/a">citation</a></p>'
+                    },
+                )
+            ],
+        )
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        collect.httpx,
+        "Client",
+        lambda **opts: client(transport=httpx.MockTransport(reply), **opts),
+    )
+    with pytest.warns(UserWarning):
+        collect.collect()
+    raw = next(collect.Path("data/wordpress").glob("*.json")).read_text()
+    event = json.loads(raw)
+    assert "Leave out" not in raw
+    assert event["posts"][0]["links"][0]["anchor"] == "citation"
+    assert event["http"] == 200 and event["posts"][0]["title"] == "A & B"

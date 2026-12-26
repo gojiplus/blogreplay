@@ -1,0 +1,53 @@
+from history.captures import parse
+from history.compare import compare
+from history.report import classify, url_key
+
+URL = "https://statmodeling.stat.columbia.edu/2008/01/01/example/"
+HTML = f"""
+<link rel="canonical" href="{URL}">
+<div class="post post-11 type-post">
+<h1 class="entry-title">A &amp; B</h1>
+<time class="entry-date" datetime="2008-01-01T13:57:23-05:00">Jan</time>
+<div class="entry-content">
+<p>Discard body. <a href="https://example.org/paper">paper</a>
+<a href="https://example.org/paper">same target</a>
+<a href="/2008/01/02/other/">internal</a></p>
+</div>
+<div class="comment"><a href="https://example.org/spam">Ignore comment</a></div>
+</div>""".encode()
+
+
+def test_archive():
+    (post,) = parse(HTML, URL)
+    assert post["id"] == "11" and post["title"] == "A & B"
+    assert post["published"] == "2008-01-01T13:57:23"
+    assert [a["anchor"] for a in post["links"]] == ["paper", "same target"]
+    assert "Discard body" not in str(post)
+
+
+def test_legacy_datetime():
+    html = HTML.replace(
+        b'<time class="entry-date" datetime="2008-01-01T13:57:23-05:00">Jan</time>',
+        b'<span class="postdate">1 January 2008, 1:57 p.m.</span>',
+    )
+    (post,) = parse(html, URL)
+    assert post["published"] == "2008-01-01T13:57"
+
+
+def test_revision():
+    sample = dict(
+        original_link="https://example.org/z",
+        resolved_link="https://example.org/z",
+        anchor="absent",
+    )
+    result = compare(HTML, URL, [sample])["review"][0]
+    assert result["domain_present"] and not result["anchor_present"]
+
+
+def test_classification():
+    assert classify(403, "", URL) == "access restricted"
+    assert classify(None, "", URL) == "inconclusive"
+    assert classify(404, "", URL) == "missing"
+    assert classify(200, "https://example.org/", URL) == "review redirect"
+    assert url_key("https://WWW.example.org") == url_key("https://www.example.org/")
+    assert url_key("https://example.org/?q=a") != url_key("https://example.org/?q=b")

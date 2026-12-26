@@ -62,7 +62,7 @@ def read(path=CSV, gap_days=30):
 STATMODELING = "https://statmodeling.stat.columbia.edu"
 
 
-def page_of_posts(client, site, page, **window):
+def page_of_posts(client, site, page, *, inspect_post=None, **window):
     endpoint = site.rstrip("/") + "/wp-json/wp/v2/posts"
     params = dict(
         status="publish",
@@ -71,6 +71,8 @@ def page_of_posts(client, site, page, **window):
         per_page=100,
         _fields="id,date,title,link",
     )
+    if inspect_post:
+        params["_fields"] += ",content.rendered"
     response = client.get(endpoint, params=dict(params, page=page, **window))
     response.raise_for_status()
     count = int(response.headers["X-WP-Total"])
@@ -85,6 +87,8 @@ def page_of_posts(client, site, page, **window):
                 url=post["link"],
             )
         )
+        if inspect_post:
+            inspect_post(rows[-1], post["content"]["rendered"])
     return rows, count, pages
 
 

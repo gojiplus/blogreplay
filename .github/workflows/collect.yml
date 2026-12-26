@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.13"
       - if: steps.status.outputs.state == 'ready'
-        run: pip install httpx
+        run: pip install -r history/requirements.txt
       - if: steps.status.outputs.state == 'ready'
         run: python collect.py
       - if: always() && steps.status.outputs.state == 'ready'
@@ -32,7 +32,7 @@ jobs:
           if ! git diff --quiet -- data/collection.json; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add data/collection.json data/posts.csv
+            git add data/collection.json data/posts.csv data/wordpress/
             git commit -m 'Checkpoint StatModeling inventory'
             git push origin HEAD:main
           fi

@@ -17,7 +17,8 @@ Publishing starts disabled. Twitter/X is left for a future adapter.
 | [Posting bot](#operate-after-approval) | [Replay state and log](data/state.json) | Dry run by default |
 
 Inventory collection and posting have independent switches. The bot reads
-only the post CSV and its own state. The three link reviews share a
+only the post CSV and its own state. The [audit pipeline](history/) preserves the original evidence and generates
+separate review tables by post. The three link reviews share a
 [source list](audit/links.csv) and never edit the blog or change replay order.
 
 ## Preview offline after installing dependencies
@@ -74,6 +75,7 @@ occurrence per URL. Bluesky timestamps describe announcements. These rows never
 enter the replay queue.
 
 The optional metadata workflow in gojiplus/blogreplay uses COLLECT_METADATA=true.
+It extracts outbound links in memory and preserves dated metadata receipts.
 It requests up to 100 posts every two hours from 2005 through December 25, 2026.
 It respects the [one-hour delay](https://statmodeling.stat.columbia.edu/robots.txt)
 and records progress in data/collection.json. A denial or inconsistent page
