@@ -11,3 +11,4 @@ audit/*/by-post.csv
 audit/runs/
 data/observed.csv
 data/unresolved.csv
+audit/spam-links/earlier-copies.csv

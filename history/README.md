@@ -69,3 +69,18 @@ proposed replacement. A blank new_link means no candidate was established.
 Spam suspects are excluded from repair proposals. Counts are occurrences
 unless explicitly labeled unique targets. A post with zero external links
 still appears in the metadata. Missing posts are not zero-link posts.
+
+Run `python -m history.verify` after rebuilding to inspect candidate
+snapshots. This logs the observed media type, status and title. The
+verification field is reserved for a separate judgment about the match.
+Use `python -m history.report` again after each completed batch.
+
+`python -m history.freeze` builds a private, timestamped ZIP under audit/runs/
+from a copy of the evidence, checks the input line for each reported result,
+and adds the code, tables and SHA256SUMS. From the extracted directory run
+`shasum -a 256 -c SHA256SUMS` before and after rebuilding the reports to check
+that they reproduce. If an input changes, preserve the old package and make
+a new one. The earlier-copies table points to captures where both the
+anchor and its domain were absent before the affected observation.
+An earlier copy is evidence for reviewing a passage. It does not prove that
+all of the earlier wording was original.

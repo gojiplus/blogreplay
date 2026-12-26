@@ -51,3 +51,45 @@ def test_classification():
     assert classify(200, "https://example.org/", URL) == "review redirect"
     assert url_key("https://WWW.example.org") == url_key("https://www.example.org/")
     assert url_key("https://example.org/?q=a") != url_key("https://example.org/?q=b")
+
+
+def test_check_join_by_input_line(tmp_path, monkeypatch):
+    import json
+
+    from history import report
+
+    monkeypatch.setattr(report, "CHECKS", tmp_path)
+    tmp_path = tmp_path / "batch"
+    tmp_path.mkdir()
+    (tmp_path / "input.txt").write_text("https://a.org/\nhttps://b.org/\n")
+    (tmp_path / "meta.json").write_text(json.dumps({"checked_until": "2026-12-25"}))
+    entries = [
+        dict(url="https://b.org/", span=dict(line=2), status=dict(code=200)),
+        dict(url="https://wrong.org/", span=dict(line=1), status=dict(code=200)),
+    ]
+    (tmp_path / "result.json").write_text(
+        json.dumps({"success_map": {"input.txt": entries}})
+    )
+    result = dict(report.checks())
+    assert result["https://a.org/"]["category"] == "check URL mismatch"
+    assert result["https://b.org/"]["category"] == "reachable"
+
+
+def test_archive_verification():
+    import httpx
+
+    from history.verify import inspect
+
+    def respond(request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html"},
+            content=b"<title>Paper</title><body>Never save me</body>",
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        data = inspect(
+            client, "https://web.archive.org/web/20050101000000/http://example.org/"
+        )
+    assert data["title"] == "Paper"
+    assert "Never save" not in str(data)

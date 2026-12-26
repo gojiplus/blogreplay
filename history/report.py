@@ -223,7 +223,13 @@ def build():
                 candidates[u]["status"] = (
                     "image response" if label == "image/gif" else "page title checked"
                 )
+                candidates[u]["title"] = label
                 candidates[u]["ref"] = f"audit/evidence/2004-wayback.jsonl:{i}"
+    checked_copies = {}
+    for f in sorted((ROOT / "verification").glob("*.jsonl")):
+        for i, line in enumerate(f.open(), 1):
+            rec = json.loads(line)
+            checked_copies[rec["snapshot"]] = (rec, f"{f}:{i}")
     comparison = comparisons()
     citations = []
     repairs = []
@@ -295,18 +301,50 @@ def build():
                 )
             else:
                 continue
+            record, record_ref = checked_copies.get(new, ({}, ""))
+            title = record.get("title", candidates.get(target, {}).get("title", ""))
             repairs.append(
                 dict(
                     **row,
                     new_link=new,
                     replacement_type="Wayback" if new else "unresolved",
                     verification=status,
+                    snapshot_time=new.split("/")[4] if new else "",
+                    snapshot_http=record.get("http", ""),
+                    snapshot_title=" ".join(title.split()),
+                    verification_record=record_ref,
                     evidence=ref,
                 )
             )
     write(AUDIT / "broken-links/by-post.csv", citations)
     write(AUDIT / "spam-links/by-post.csv", flagged)
     write(AUDIT / "replacements/by-post.csv", repairs)
+    recovery = []
+    for r in flagged:
+        if r["comparison_result"] != "anchor and domain absent":
+            continue
+        capture = r["comparison_copy"].split("/")[4]
+        observed = r["observed"].replace("-", "").replace("T", "").replace(":", "")
+        if capture[:8] >= observed[:8]:
+            continue
+        recovery.append(
+            dict(
+                post_id=r["post_id"],
+                published=r["published"],
+                post_title=r["post_title"],
+                post_url=r["post_url"],
+                affected_capture=r["observed"],
+                affected_source=r["source"],
+                suspect_anchor=r["anchor"],
+                suspect_link=r["original_link"],
+                earlier_date=capture,
+                earlier_post=r["comparison_copy"],
+                comparison_record=r["comparison_record"],
+                recommendation="Compare with earlier copy before editing",
+            )
+        )
+    if recovery:
+        write(AUDIT / "spam-links/earlier-copies.csv", recovery)
 
 
 if __name__ == "__main__":
