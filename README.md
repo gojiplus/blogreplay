@@ -13,7 +13,7 @@ Publishing starts disabled. Twitter/X is left for a future adapter.
 | [Inventory](#statmodeling-coverage) | [Public post metadata](data/posts.csv) | Starts October 2004. See [collection progress](data/collection.json) for the backfill. |
 | [Broken links](audit/broken-links/) | [Destination checks](audit/broken-links/checks.csv) | 2004 only |
 | [Spam links](audit/spam-links/) | [Editorial review](audit/spam-links/review.csv) | 2004 only |
-| [Replacements](audit/replacements/) | [Unverified candidates](audit/replacements/candidates.csv) | 2004 only |
+| [Replacements](audit/replacements/) | [Replacement candidates](audit/replacements/candidates.csv) | 2004 only |
 | [Posting bot](#operate-after-approval) | [Replay state and log](data/state.json) | Dry run by default |
 
 Inventory collection and posting have independent switches. The bot reads
@@ -65,6 +65,13 @@ export if blocked. Use the host’s crawl delay.
 The three [year](https://statmodeling.stat.columbia.edu/2004/) [archive](https://statmodeling.stat.columbia.edu/2004/page/2/)
 [pages](https://statmodeling.stat.columbia.edu/2004/page/3/) yielded 19 October,
 21 November and 15 December posts.
+
+[Public Bluesky links](data/bluesky-links.csv) are an independent cross-check.
+On December 25, 2026, the public author feed of statmodeling.bsky.social returned
+1,475 entries with 1,469 distinct dated blog links from April 2024 onward.
+The CSV records the first matching embed or link per entry and keeps the newest
+occurrence per URL. Bluesky timestamps describe announcements. These rows never
+enter the replay queue.
 
 The optional metadata workflow in gojiplus/blogreplay uses COLLECT_METADATA=true.
 It requests up to 100 posts every two hours from 2005 through December 25, 2026.

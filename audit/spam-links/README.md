@@ -1,7 +1,8 @@
 # Spam links · 2004
 
 Eight likely insertions in six posts and three less certain links in a seventh.
-Comparison copies in the sheet are unverified. No site edits were made.
+The [February 2019 capture of Against parsimony](https://web.archive.org/web/20190227230155/https://statmodeling.stat.columbia.edu/2004/12/10/against_parsimo/) contains neither “fortune tiger” nor “Ludomania.” It provides an earlier ending to compare with the current post.
+The 2019 software validation capture already includes TechLoris. The forest-clearing capture returned 404. Neither is a reliable clean copy. No site edits were made.
 
 ## Likely promotional insertions
 

@@ -94,4 +94,8 @@ def test_replacement_candidates():
     for row in rows:
         assert row["target"] in targets
         assert row["archive_candidate"].startswith("https://web.archive.org/web/")
-        assert row["status"] == "unverified"
+        assert row["status"] in {
+            "unverified",
+            "page title matched",
+            "PDF title and four authors matched",
+        }
