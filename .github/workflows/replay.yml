@@ -1,0 +1,55 @@
+name: Blog replay
+on:
+  schedule:
+    - cron: "17 0,8,16 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview only
+        type: boolean
+        default: true
+      start:
+        description: First permalink (fresh state only)
+        type: string
+      after:
+        description: Last published permalink (fresh state only)
+        type: string
+
+concurrency:
+  group: blog-replay
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  replay:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (vars.REPLAY_ENABLED == 'true' && vars.REPLAY_SCHEDULE == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Replay one entry
+        env:
+          START: ${{ inputs.start }}
+          AFTER: ${{ inputs.after }}
+          LIVE: ${{ vars.REPLAY_ENABLED == 'true' && (github.event_name == 'schedule' || !inputs.dry_run) }}
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_PASSWORD: ${{ secrets.BSKY_PASSWORD }}
+        run: |
+          args=(--dry-run)
+          if [[ "$LIVE" == true ]]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            args=(--publish)
+          fi
+          if [[ -n "$START" ]]; then args+=(--start "$START"); fi
+          if [[ -n "$AFTER" ]]; then args+=(--after "$AFTER"); fi
+          python replay.py "${args[@]}"
