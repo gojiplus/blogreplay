@@ -119,8 +119,10 @@ Run `python -m history.homepages --fill` with the indexes in place. It
 reads monthly listings and a rolling sample of homepages from both domains
 at least nine days apart within each year, then checks individual permalinks
 still missing. Each response goes to a dated JSONL file under
-`audit/evidence/captures/`. Requests are serial, with a three-second delay.
-A denial, retry instruction or service outage stops the run. Check the last
+`audit/evidence/captures/`. The scraper requests the next page when the previous response finishes.
+A denial, retry instruction or HTTP 503 stops the run.
+The separate availability lookup uses up to three concurrent requests.
+It saves responses already in flight before stopping on such a signal. Check the last
 receipt before restarting. Reports refresh every 50 requests and at the end.
 Run the separate link checks again as coverage grows.
 

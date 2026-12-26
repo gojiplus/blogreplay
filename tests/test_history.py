@@ -159,3 +159,29 @@ def test_excerpt_cannot_erase_earlier_link(monkeypatch):
         ("first", 1),
         ("first", 2),
     ]
+
+
+def test_arxiv_redirect_preserves_paper_and_version():
+    pdf = "https://arxiv.org/pdf/1006.5366v4"
+    assert classify(200, pdf, pdf + ".pdf") == "same arXiv PDF path"
+    assert classify(200, pdf[:-2], pdf + ".pdf") == "review redirect"
+    assert (
+        classify(200, pdf.replace("arxiv.org", "example.org"), pdf + ".pdf")
+        == "review redirect"
+    )
+
+
+def test_stop_after_inflight_lookups(monkeypatch, tmp_path):
+    import json
+
+    from history import recover
+
+    monkeypatch.setattr(recover, "LOOKUPS", tmp_path)
+
+    def lookup(client, purpose, url, date):
+        return dict(url=url, http=429 if url == "1" else 200)
+
+    monkeypatch.setattr(recover, "lookup_one", lookup)
+    recover.run([("citation", str(i), "20040101") for i in range(12)])
+    receipts = [json.loads(s) for s in next(tmp_path.glob("*.jsonl")).open()]
+    assert {r["url"] for r in receipts} == {"0", "1", "2"}

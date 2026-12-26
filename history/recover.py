@@ -3,8 +3,9 @@
 import csv
 import json
 import sys
-import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
+from itertools import batched
 
 import httpx
 
@@ -38,6 +39,27 @@ def citations():
             yield "citation", u, row["published"][:10].replace("-", "")
 
 
+def lookup_one(client, purpose, url, date):
+    rec = dict(
+        purpose=purpose,
+        url=url,
+        date=date,
+        checked_at=datetime.now(UTC).isoformat(),
+    )
+    try:
+        r = client.get(
+            "https://archive.org/wayback/available",
+            params={"url": url, "timestamp": date},
+        )
+        rec["http"] = r.status_code
+        rec["retry_after"] = r.headers.get("retry-after")
+        if r.is_success:
+            rec["response"] = r.json()
+    except (httpx.HTTPError, ValueError) as e:
+        rec["error"] = str(e)
+    return rec
+
+
 def run(queue):
     LOOKUPS.mkdir(exist_ok=True)
     done = set()
@@ -48,32 +70,22 @@ def run(queue):
                 done.add((rec["url"], rec["date"]))
     file = LOOKUPS / (datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + ".jsonl")
     with file.open("x") as out, httpx.Client(timeout=30) as client:
-        for purpose, url, date in dict.fromkeys(q for q in queue if q):
-            if (url, date) in done:
-                continue
-            rec = dict(
-                purpose=purpose,
-                url=url,
-                date=date,
-                checked_at=datetime.now(UTC).isoformat(),
-            )
-            try:
-                r = client.get(
-                    "https://archive.org/wayback/available",
-                    params={"url": url, "timestamp": date},
-                )
-                rec["http"] = r.status_code
-                if r.is_success:
-                    rec["response"] = r.json()
-                else:
-                    rec["retry_after"] = r.headers.get("retry-after")
-            except (httpx.HTTPError, ValueError) as e:
-                rec["error"] = str(e)
-            out.write(json.dumps(rec) + "\n")
-            out.flush()
-            if rec.get("http") in (403, 429, 503):
-                break
-            time.sleep(1.5)
+        pending = (q for q in dict.fromkeys(queue) if (q[1], q[2]) not in done)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for batch in batched(pending, 3):
+                stop = False
+                for future in as_completed(
+                    [pool.submit(lookup_one, client, *q) for q in batch]
+                ):
+                    rec = future.result()
+                    out.write(json.dumps(rec) + "\n")
+                    out.flush()
+                    if rec.get("http") in (401, 403, 429, 503) or rec.get(
+                        "retry_after"
+                    ):
+                        stop = True
+                if stop:
+                    break
 
 
 if __name__ == "__main__":

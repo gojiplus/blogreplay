@@ -4,7 +4,6 @@ import json
 import re
 import subprocess
 import sys
-import time
 from collections import defaultdict
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -125,7 +124,6 @@ def run(individual=False):
                 break
             if n % 50 == 0:
                 subprocess.run([sys.executable, "-m", "history.report"])
-            time.sleep(3)
     subprocess.run([sys.executable, "-m", "history.report"], check=True)
     if todo and (row.get("http") in {401, 403, 429, 503} or row.get("retry_after")):
         raise SystemExit("Archive unavailable. Inspect last response.")

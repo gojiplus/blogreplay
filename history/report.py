@@ -77,6 +77,15 @@ def classify(code, final, original):
         return "inconclusive"
     if final:
         host = urlsplit(final).hostname
+        # arXiv drops .pdf without changing the paper or its version.
+        src, dst = urlsplit(original), urlsplit(final)
+        if (
+            src.hostname == host == "arxiv.org"
+            and src.path.startswith("/pdf/")
+            and src.path == dst.path + ".pdf"
+            and src.query == dst.query
+        ):
+            return "same arXiv PDF path"
         if host in {"accounts.google.com", "login.microsoftonline.com"}:
             return "login page"
         if host in {"www.hugedomains.com", "www.networksolutions.com"}:

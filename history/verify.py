@@ -1,7 +1,6 @@
 """Check proposed captures on the archive host. Titles are evidence for review."""
 
 import json
-import time
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
@@ -64,9 +63,10 @@ def main():
             out.write(json.dumps(result) + "\n")
             out.flush()
             seen.add(url)
-            if result.get("http") in (403, 429, 503):
+            if "error" in result:
                 break
-            time.sleep(6)
+            if result.get("http") in (401, 403, 429, 503) or result.get("retry_after"):
+                break
 
 
 if __name__ == "__main__":
