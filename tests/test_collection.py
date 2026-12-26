@@ -8,14 +8,18 @@ import collect
 import inventory
 
 
-def test_archive_and_audit():
+def test_archive():
     posts = inventory.read()
     year = [p for p in posts if p["published"].startswith("2004")]
     assert len(year) == 55
     assert year[-1]["url"].endswith("/2004/12/31/a_day_late_and/")
+
+
+def test_broken_links():
+    year = [p for p in inventory.read() if p["published"].startswith("2004")]
     with open("audit/links.csv") as f:
         links = list(csv.DictReader(f))
-    with open("audit/results.csv") as f:
+    with open("audit/broken-links/checks.csv") as f:
         results = list(csv.DictReader(f))
     assert {x["post"] for x in links} <= {p["url"] for p in year}
     assert {x["target"] for x in links} == {x["target"] for x in results}
@@ -75,7 +79,19 @@ def test_denied(tmp_path, monkeypatch):
 def test_editorial_review():
     with open("audit/links.csv") as f:
         links = {(r["post"], r["target"]) for r in csv.DictReader(f)}
-    with open("audit/review.csv") as f:
+    with open("audit/spam-links/review.csv") as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 11 and len({r["post"] for r in rows}) == 7
     assert all((r["post"], r["target"]) in links for r in rows)
+
+
+def test_replacement_candidates():
+    with open("audit/links.csv") as f:
+        targets = {r["target"] for r in csv.DictReader(f)}
+    with open("audit/replacements/candidates.csv") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 15
+    for row in rows:
+        assert row["target"] in targets
+        assert row["archive_candidate"].startswith("https://web.archive.org/web/")
+        assert row["status"] == "unverified"

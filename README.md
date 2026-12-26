@@ -6,6 +6,20 @@ Replay one public blog in order on Bluesky. The example covers all 55 posts on t
 and [update](https://statmodeling.stat.columbia.edu/2025/11/19/statretro-the-twitter-feed-that-spits-out-our-old-blog-posts-one-at-a-time-every-8-hours/).
 Publishing starts disabled. Twitter/X is left for a future adapter.
 
+## Five workstreams
+
+| Stream | Output | Coverage |
+| --- | --- | --- |
+| [Inventory](#statmodeling-coverage) | [Public post metadata](data/posts.csv) | Starts October 2004. See [collection progress](data/collection.json) for the backfill. |
+| [Broken links](audit/broken-links/) | [Destination checks](audit/broken-links/checks.csv) | 2004 only |
+| [Spam links](audit/spam-links/) | [Editorial review](audit/spam-links/review.csv) | 2004 only |
+| [Replacements](audit/replacements/) | [Unverified candidates](audit/replacements/candidates.csv) | 2004 only |
+| [Posting bot](#operate-after-approval) | [Replay state and log](data/state.json) | Dry run by default |
+
+Inventory collection and posting have independent switches. The bot reads
+only the post CSV and its own state. The three link reviews share a
+[source list](audit/links.csv) and never edit the blog or change replay order.
+
 ## Preview offline after installing dependencies
 
 Run from the repository root with Python 3.13. No account is needed.
@@ -50,8 +64,7 @@ export if blocked. Use the host’s crawl delay.
 
 The three [year](https://statmodeling.stat.columbia.edu/2004/) [archive](https://statmodeling.stat.columbia.edu/2004/page/2/)
 [pages](https://statmodeling.stat.columbia.edu/2004/page/3/) yielded 19 October,
-21 November and 15 December posts. See the [separate link audit](audit/README.md)
-before replaying them.
+21 November and 15 December posts.
 
 The optional metadata workflow in gojiplus/blogreplay uses COLLECT_METADATA=true.
 It requests up to 100 posts every two hours from 2005 through December 25, 2026.
