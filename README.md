@@ -10,14 +10,20 @@ Publishing starts disabled. Twitter/X is left for a future adapter.
 
 | Stream | Output | Coverage |
 | --- | --- | --- |
-| [Inventory](#statmodeling-coverage) | [Public post metadata](data/posts.csv) | Starts October 2004. See [collection progress](data/collection.json) for the backfill. |
+| [Inventory](#statmodeling-coverage) | [Observed posts](data/archive/observed.csv) | Partial. See [annual coverage](data/archive/coverage.csv). |
 | [Broken links](audit/broken-links/) | [Destination checks](audit/broken-links/checks.csv) | 2004 only |
 | [Spam links](audit/spam-links/) | [Editorial review](audit/spam-links/review.csv) | 2004 only |
 | [Replacements](audit/replacements/) | [Replacement candidates](audit/replacements/candidates.csv) | 2004 only |
 | [Posting bot](#operate-after-approval) | [Replay state and log](data/state.json) | Dry run by default |
 
+The public [archive checkpoint](data/archive/) from December 26, 2026 at
+07:48 UTC spans 2004–2026. It includes historical observations and labels
+inferred URLs. The three 2004 reviews above are the original baseline.
+The annual table summarizes the wider audit. Full check logs stay local
+because some third-party links carry session information.
+
 Inventory collection and posting have independent switches. The bot reads
-only the post CSV and its own state. The [audit pipeline](history/) preserves the original evidence and generates
+only the [replay CSV](data/posts.csv) and its own state. The [audit pipeline](history/) preserves the original evidence and generates
 separate review tables by post. The three link reviews share a
 [source list](audit/links.csv) and never edit the blog or change replay order.
 
