@@ -17,8 +17,9 @@ Publishing starts disabled. Twitter/X is left for a future adapter.
 | [Posting bot](#operate-after-approval) | [Replay state and log](data/state.json) | Dry run by default |
 
 The public [archive checkpoint](data/archive/) from December 26, 2026 at
-07:48 UTC spans 2004–2026. It includes historical observations and labels
-inferred URLs. The three 2004 reviews above are the original baseline.
+20:34 UTC spans 2004–2026. It includes historical observations and labels
+inferred URLs. Multiple addresses for a single post ID remain visible.
+The three 2004 reviews above are the original baseline.
 The annual table summarizes the wider audit. Full check logs stay local
 because some third-party links carry session information.
 
