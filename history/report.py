@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from history.captures import choices
+from history.captures import DOMAIN, POST, choices
 from history.check import CHECKS, ROOT, documents, wordpress
 from history.recover import LOOKUPS, REVIEW
 
@@ -146,22 +146,51 @@ def observations():
     latest = {}
     for row in documents():
         for p in row.get("posts", []):
-            url = p["url"]
+            path = urlsplit(p["url"]).path
+            if not POST.fullmatch(path):
+                day = p["published"][:10].replace("-", "/")
+                path = f"/{day}/{path.strip('/').split('/')[-1]}/"
+            url = "https://" + DOMAIN + path
             if url in posts or (url in latest and latest[url][0] >= row["capture"]):
                 continue
-            latest[url] = (row["capture"], row["digest"], p)
-    for url, (stamp, digest, p) in latest.items():
+            source = row.get("snapshot") or f"Common Crawl {row['digest']}"
+            latest[url] = (row["capture"], source, p)
+    for url, (stamp, source, p) in latest.items():
         posts[url] = dict(
             post_id=p["id"],
             published=p["published"],
             post_title=p["title"],
             post_url=url,
-            source=f"Common Crawl {digest}",
+            source=source,
+            original_post_url=p["url"],
             observed=stamp,
         )
         anchors[url] = p["links"]
+    for post in posts.values():
+        post.setdefault("original_post_url", post["post_url"])
+        post["inferred_url"] = post["post_url"] != post["original_post_url"]
     ordered = sorted(posts.values(), key=lambda p: (p["published"], p["post_id"]))
     return ordered, anchors
+
+
+def historical_links():
+    """Retain every archived occurrence, including links omitted by later excerpts."""
+    for row in documents():
+        for post in row.get("posts", []):
+            for a in post["links"]:
+                yield dict(
+                    post_id=post["id"],
+                    published=post["published"],
+                    post_title=post["title"],
+                    original_post_url=post["url"],
+                    capture=row["capture"],
+                    source=row.get("snapshot") or row["url"],
+                    digest=row["digest"],
+                    link_number=a["number"],
+                    anchor=a["anchor"],
+                    original_link=a["href"],
+                    resolved_link=a["target"],
+                )
 
 
 def comparisons():
@@ -187,6 +216,8 @@ def comparisons():
 def build():
     posts, anchors = observations()
     write("data/observed.csv", posts)
+    if any(documents()):
+        write(AUDIT / "broken-links/all-captures.csv", historical_links())
     observed = {urlsplit(r["post_url"]).path for r in posts}
     pending = {}
     for x in choices():
@@ -221,7 +252,32 @@ def build():
                 dict(path=path, archive_capture="", archive_digest="", bluesky_post=""),
             )
             feeds[path] = feed
+    copies = {}
+    for file in sorted(ROOT.glob("cdx-*.json")):
+        for i, (stamp, url, digest) in enumerate(json.loads(file.read_text())[1:], 2):
+            u = urlsplit(url)
+            if (
+                u.hostname != DOMAIN
+                or u.query
+                or not POST.fullmatch(u.path)
+                or u.path in observed
+            ):
+                continue
+            pending.setdefault(
+                u.path,
+                dict(
+                    path=u.path, archive_capture="", archive_digest="", bluesky_post=""
+                ),
+            )
+            copies[u.path] = (
+                f"https://web.archive.org/web/{stamp}id_/{url}",
+                digest,
+                f"{file}:{i}",
+            )
     for path, row in pending.items():
+        row["wayback_url"], row["wayback_digest"], row["wayback_source"] = copies.get(
+            path, ("", "", "")
+        )
         feed = feeds.get(path, {})
         row.update(
             post_url=feed.get("url", "https://statmodeling.stat.columbia.edu" + path),
@@ -262,6 +318,11 @@ def build():
         for i, line in enumerate(f.open(), 1):
             rec = json.loads(line)
             checked_copies[rec["snapshot"]] = (rec, f"{f}:{i}")
+    live = ROOT / "live-alternatives.jsonl"
+    if live.exists():
+        for i, line in enumerate(live.open(), 1):
+            rec = json.loads(line)
+            checked_copies[rec["url"]] = (rec, f"{live}:{i}")
     decisions = {
         (x["post_url"], x["original_link"], x["new_link"]): x
         for x in read(ROOT / "judgments.csv")
@@ -285,6 +346,9 @@ def build():
                     check_record="",
                 ),
             )
+            host = urlsplit(target).netloc
+            if any(ch.isspace() for ch in host):
+                test = dict(test, category="malformed hostname")
             row = dict(
                 **p,
                 link_number=a["number"],
@@ -320,7 +384,12 @@ def build():
                     )
                 )
                 continue
-            if target in candidates:
+            corrected = target.replace(host, host.replace(" ", ""), 1)
+            if corrected != target and corrected in checked_copies:
+                new = corrected
+                status = "live page checked"
+                ref = checked_copies[new][1]
+            elif target in candidates:
                 c = candidates[target]
                 new, status, ref = (
                     c["archive_candidate"],
@@ -328,6 +397,7 @@ def build():
                     c.get("ref", "audit/replacements/candidates.csv"),
                 )
             elif test["category"] in {
+                "malformed hostname",
                 "missing",
                 "wrong destination",
                 "review redirect",
@@ -344,7 +414,11 @@ def build():
                 dict(
                     **row,
                     new_link=new,
-                    replacement_type="Wayback" if new else "unresolved",
+                    replacement_type=(
+                        "hostname correction"
+                        if status == "live page checked"
+                        else "Wayback" if new else "unresolved"
+                    ),
                     verification="editorial match" if judgment else status,
                     decision=judgment.get(
                         "decision", "review" if new else "unresolved"
@@ -353,7 +427,12 @@ def build():
                     reviewer=judgment.get("reviewer", ""),
                     reason=judgment.get("reason", ""),
                     initial_status=status,
-                    snapshot_time=new.split("/")[4] if new else "",
+                    snapshot_time=(
+                        new.split("/")[4]
+                        if new.startswith("https://web.archive.org/")
+                        else ""
+                    ),
+                    candidate_checked_at=record.get("checked_at", ""),
                     snapshot_http=record.get("http", ""),
                     snapshot_title=" ".join(title.split()),
                     verification_record=record_ref,

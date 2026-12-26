@@ -106,3 +106,33 @@ The reviewer and UTC date identify who proposed each change and when.
 Codex judgments are suggestions based on the recorded evidence. They do
 not indicate approval by the blog owner. The check time and the date of
 the archived page are separate from that review date.
+
+## Scraping archived pages
+
+The [Wayback CDX index](https://github.com/internetarchive/wayback/tree/master/wayback-cdx-server)
+lists archived URLs, timestamps and content digests. The query log
+`audit/evidence/archive-index.json` records the exact queries, dates, counts
+and failures. The first dated-path query hit its 30,000-row limit in November
+2019. Query strings and alternate paths can consume multiple rows per post.
+
+Run `python -m history.homepages --fill` with the indexes in place. It
+reads monthly listings and a rolling sample of homepages from both domains
+at least nine days apart within each year, then checks individual permalinks
+still missing. Each response goes to a dated JSONL file under
+`audit/evidence/captures/`. Requests are serial, with a three-second delay.
+A denial, retry instruction or service outage stops the run. Check the last
+receipt before restarting. Reports refresh every 50 requests and at the end.
+Run the separate link checks again as coverage grows.
+
+The old blog sometimes used year/month/slug URLs. For matching, the parser
+takes the day from the displayed date. Inspect `original_post_url` and
+`inferred_url` before treating a reconstructed address as canonical.
+`untitled.json` quarantines the October 11, 2004 archive observation.
+The posting queue stays separate.
+
+The by-post tables use the live inventory when available, then the newest
+archived observation. A homepage can contain an excerpt. Absence there
+cannot establish removal. The private `audit/broken-links/all-captures.csv`
+preserves each archived occurrence including repeated and superseded ones.
+A malformed hostname gets a separate classification. A proposed hostname
+correction requires a checked destination and a recorded editorial decision.

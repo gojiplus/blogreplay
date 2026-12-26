@@ -102,9 +102,60 @@ def test_duplicate_references_have_independent_judgments():
     keys = {(r["post_url"], r["original_link"], r["new_link"]) for r in rows}
     assert len(keys) == len(rows)
     assert all(
-        x["reason"] and x["new_link"].startswith("https://web.archive.org/")
+        x["reason"]
+        and x["new_link"].startswith("https://")
+        and " " not in x["new_link"]
         for x in rows
     )
     book = [r for r in rows if r["original_link"].endswith("/~gelman/book")]
     assert len({x["post_url"] for x in book}) == 2
     assert len({x["new_link"] for x in book}) == 1
+
+
+def test_old_monthly_address_preserves_original_link():
+    old = "http://andrewgelman.com/2008/01/example/"
+    html = HTML.replace(URL.encode(), old.encode())
+    (post,) = parse(html, "http://andrewgelman.com/")
+    assert post["url"] == old
+    assert post["published"] == "2008-01-01T13:57:23"
+    assert not list(parse(html.replace(b"/2008/01/example", b"/2008/02/example"), old))
+    assert not list(parse(html.replace(b"andrewgelman.com", b"other.org"), old))
+
+
+def test_homepage_resume(tmp_path, monkeypatch):
+    import json
+
+    from history import homepages
+
+    monkeypatch.setattr(homepages, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        homepages, "documents", lambda: [{"digest": "seen", "posts": [{}]}]
+    )
+    data = [
+        ["timestamp", "original", "digest"],
+        ["20210101100000", "https://andrewgelman.com", "seen"],
+        ["20210112100000", "https://andrewgelman.com", "new"],
+        ["20210122100000", "https://other.org/", "unrelated"],
+    ]
+    (tmp_path / "wayback-old.json").write_text(json.dumps(data))
+    assert list(homepages.queue()) == [
+        ("20210112100000", "https://andrewgelman.com/", "new")
+    ]
+
+
+def test_excerpt_cannot_erase_earlier_link(monkeypatch):
+    from history import report
+
+    (post,) = parse(HTML, URL)
+    records = [
+        dict(url=URL, capture="20200101", digest="first", posts=[post]),
+        dict(
+            url=URL, capture="20220101", digest="second", posts=[dict(post, links=[])]
+        ),
+    ]
+    monkeypatch.setattr(report, "documents", lambda: iter(records))
+    rows = list(report.historical_links())
+    assert [(r["digest"], r["link_number"]) for r in rows] == [
+        ("first", 1),
+        ("first", 2),
+    ]

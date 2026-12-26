@@ -1,0 +1,29 @@
+[
+  {
+    "query": "https://web.archive.org/cdx/search/cdx?url=statmodeling.stat.columbia.edu%2F&filter=statuscode:200&fl=timestamp,original,digest&collapse=timestamp:8&output=json",
+    "http": 200,
+    "received": "2026-12-26T07:40:09.991946+00:00",
+    "file": "wayback-home.json",
+    "rows": 908
+  },
+  {
+    "query": "https://web.archive.org/cdx/search/cdx?url=andrewgelman.com%2F&filter=statuscode:200&fl=timestamp,original,digest&collapse=timestamp:8&output=json",
+    "http": 200,
+    "received": "2026-12-26T07:40:26.763773+00:00",
+    "file": "wayback-old.json",
+    "rows": 828
+  },
+  {
+    "query": "https://web.archive.org/cdx/search/cdx?url=statmodeling.stat.columbia.edu%2F20*&filter=statuscode:200&filter=mimetype:text/html&fl=timestamp,original,digest&collapse=urlkey&output=json&limit=30000",
+    "http": 200,
+    "received": "2026-12-26T07:42:19.451969+00:00",
+    "file": "cdx-first.json",
+    "rows": 30000
+  },
+  {
+    "query": "https://web.archive.org/cdx/search/cdx?url=statmodeling.stat.columbia.edu%2F20*&filter=statuscode:200&filter=mimetype:text/html&filter=!original:.*%5C%3F.*&fl=timestamp,original,digest&collapse=urlkey&output=json&limit=40000",
+    "http": 503,
+    "received": "2026-12-26T07:42:35.853110+00:00",
+    "error": "Internet Archive: Temporarily Offline"
+  }
+]

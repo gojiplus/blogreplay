@@ -32,7 +32,7 @@ def citations():
     with (ROOT.parent / "replacements/by-post.csv").open() as f:
         for row in csv.DictReader(f):
             u = row["resolved_link"]
-            if u in seen or row["new_link"]:
+            if u in seen or row["new_link"] or row["category"] == "malformed hostname":
                 continue
             seen.add(u)
             yield "citation", u, row["published"][:10].replace("-", "")

@@ -18,6 +18,7 @@ from history.index import BASE, ROOT, fetch
 OUT = ROOT.parent / "captures"
 POST = re.compile(r"/20\d\d/\d\d/\d\d/[^/]+/?$")
 DOMAIN = "statmodeling.stat.columbia.edu"
+BLOGS = {DOMAIN, "andrewgelman.com", "www.andrewgelman.com"}
 
 
 def clean(tag):
@@ -34,7 +35,7 @@ def links(body, base):
             parsed = urlsplit(target)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
                 continue
-            if parsed.username or parsed.hostname == DOMAIN:
+            if parsed.username or parsed.hostname in BLOGS:
                 continue
         except ValueError:
             continue
@@ -60,16 +61,20 @@ def parse(data, url):
         if not link:
             continue
         address = urljoin(url, link["href"])
-        if urlsplit(address).hostname != DOMAIN or not POST.fullmatch(
-            urlsplit(address).path
-        ):
+        parsed = urlsplit(address)
+        monthly = parsed.hostname in BLOGS - {DOMAIN} and re.fullmatch(
+            r"/20\d\d/\d\d/[^/]+/?", parsed.path
+        )
+        if parsed.hostname not in BLOGS or not (monthly or POST.fullmatch(parsed.path)):
             continue
         raw = when.get("datetime", clean(when))
         if "datetime" in when.attrs:
             dt = datetime.fromisoformat(raw).replace(tzinfo=None)
         else:
             dt = datetime.strptime(raw.replace(".", ""), "%d %B %Y, %I:%M %p")
-        if dt.strftime("/%Y/%m/%d/") not in address:
+        if not parsed.path.startswith(
+            dt.strftime("/%Y/%m/" if monthly else "/%Y/%m/%d/")
+        ):
             continue
         yield dict(
             id=ident[1],
