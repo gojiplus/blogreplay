@@ -1,0 +1,81 @@
+import csv
+import json
+from unittest.mock import Mock
+
+import pytest
+
+import collect
+import inventory
+
+
+def test_archive_and_audit():
+    posts = inventory.read()
+    year = [p for p in posts if p["published"].startswith("2004")]
+    assert len(year) == 55
+    assert year[-1]["url"].endswith("/2004/12/31/a_day_late_and/")
+    with open("audit/links.csv") as f:
+        links = list(csv.DictReader(f))
+    with open("audit/results.csv") as f:
+        results = list(csv.DictReader(f))
+    assert {x["post"] for x in links} <= {p["url"] for p in year}
+    assert {x["target"] for x in links} == {x["target"] for x in results}
+    assert len(links) == 71 and len(results) == 69
+    assert sum(x["http"] == "404" for x in results) == 6
+
+
+def test_backfill(tmp_path, monkeypatch):
+    first = inventory.read()[0]
+    monkeypatch.chdir(tmp_path)
+    inventory.CSV.parent.mkdir()
+    inventory.write([first])
+    progress = collect.PROGRESS
+    progress.write_text(json.dumps(dict(status="ready", page=1, next_request=0)))
+    rows = [
+        dict(
+            id=str(i),
+            title="Example",
+            published="2005-01-01T12:00",
+            url=f"https://example.org/{i}",
+        )
+        for i in range(101)
+    ]
+    fetch = Mock(side_effect=[(rows[:100], 101, 2), (rows[100:], 101, 2)])
+    monkeypatch.setattr(collect, "page_of_posts", fetch)
+    monkeypatch.setattr(collect, "time", lambda: 100)
+    with pytest.warns(UserWarning):
+        collect.collect()
+    collect.collect()
+    assert fetch.call_count == 1
+    monkeypatch.setattr(collect, "time", lambda: 4000)
+    with pytest.warns(UserWarning):
+        collect.collect()
+    assert json.loads(progress.read_text())["status"] == "done"
+    with pytest.warns(UserWarning):
+        assert len(inventory.read()) == 102
+
+
+def test_denied(tmp_path, monkeypatch):
+    first = inventory.read()[0]
+    monkeypatch.chdir(tmp_path)
+    inventory.CSV.parent.mkdir()
+    inventory.write([first])
+    collect.PROGRESS.write_text(
+        json.dumps(dict(status="ready", page=1, next_request=0))
+    )
+    fetch = Mock(side_effect=PermissionError)
+    monkeypatch.setattr(collect, "page_of_posts", fetch)
+    with pytest.raises(PermissionError):
+        collect.collect()
+    collect.collect()
+    fetch.assert_called_once()
+    assert inventory.read() == [first]
+    assert json.loads(collect.PROGRESS.read_text())["status"] == "paused"
+
+
+def test_editorial_review():
+    with open("audit/links.csv") as f:
+        links = {(r["post"], r["target"]) for r in csv.DictReader(f)}
+    with open("audit/review.csv") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 11 and len({r["post"] for r in rows}) == 7
+    assert all((r["post"], r["target"]) in links for r in rows)

@@ -16,7 +16,7 @@ import inventory
 import replay
 
 NOW = datetime(2026, 1, 1, 1, tzinfo=UTC)
-POSTS = inventory.read()
+POSTS = inventory.read()[:3]
 
 
 def test_source_order():

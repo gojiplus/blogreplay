@@ -1,7 +1,7 @@
 # Blog replay
 
-Replay one public blog in order on Bluesky. The example uses the first three
-StatModeling posts from Andrew Gelman’s [proposal](https://statmodeling.stat.columbia.edu/2019/02/20/statmodeling-retro/),
+Replay one public blog in order on Bluesky. The example covers all 55 posts on the
+[2004 StatModeling archive](https://statmodeling.stat.columbia.edu/2004/). See Andrew Gelman’s [proposal](https://statmodeling.stat.columbia.edu/2019/02/20/statmodeling-retro/),
 [launch](https://statmodeling.stat.columbia.edu/2022/05/10/statretro-twitter-feed/)
 and [update](https://statmodeling.stat.columbia.edu/2025/11/19/statretro-the-twitter-feed-that-spits-out-our-old-blog-posts-one-at-a-time-every-8-hours/).
 Publishing starts disabled. Twitter/X is left for a future adapter.
@@ -18,7 +18,7 @@ python replay.py --dry-run
 python replay.py --after https://statmodeling.stat.columbia.edu/2004/10/12/a_weblog_for_re/
 ```
 
-The second command previews
+The second preview shows
 
 ```text
 2004-10-13 · The Electoral College favors voters in small states
@@ -27,24 +27,38 @@ https://statmodeling.stat.columbia.edu/2004/10/13/the_electoral_c/
 
 ## Prepare the inventory
 
-Use the original inventory if available. Map it to the [example CSV](data/posts.csv)
+For another blog, prepare a [CSV](data/posts.csv)
 with a stable text ID, blog-local ISO timestamp, plain title and canonical URL.
-The example uses slugs and the minutes displayed on the pages. WordPress supplies
-numeric IDs and local seconds. Choose one ID scheme before starting.
+The 2004 rows use permalink slugs and displayed minutes. Later WordPress
+rows use numeric IDs and local seconds. Preserve existing IDs on refresh.
 
 ```sh
 python inventory.py --csv archive.csv
 # Or, where the public API permits access
-python inventory.py --wordpress https://statmodeling.stat.columbia.edu
+python inventory.py --wordpress https://example.org --delay 5
 ```
 
 Each command replaces data/posts.csv after validation. Review the diff and commit
 it. Exact duplicates collapse, conflicting IDs or links fail, and ties sort by
 ID as text. Gaps over 30 days warn (adjust with --gap-days). A quiet period
 alone cannot prove a post is missing. The [WordPress importer](https://developer.wordpress.org/rest-api/reference/posts/)
-requests only public metadata, waits two seconds between pages and stops on
+requests only public metadata, waits between pages and stops on
 denial, changing totals or missing rows. Respect any retry delay. Use a manual
-export if blocked. Refresh explicitly and preserve published IDs and URLs.
+export if blocked. Use the host’s crawl delay.
+
+## StatModeling coverage
+
+The three [year](https://statmodeling.stat.columbia.edu/2004/) [archive](https://statmodeling.stat.columbia.edu/2004/page/2/)
+[pages](https://statmodeling.stat.columbia.edu/2004/page/3/) yielded 19 October,
+21 November and 15 December posts. See the [separate link audit](audit/README.md)
+before replaying them.
+
+The optional metadata workflow in gojiplus/blogreplay uses COLLECT_METADATA=true.
+It requests up to 100 posts every two hours from 2005 through December 25, 2026.
+It respects the [one-hour delay](https://statmodeling.stat.columbia.edu/robots.txt)
+and records progress in data/collection.json. A denial or inconsistent page
+pauses collection. Resolve the cause before changing paused to ready. Set
+COLLECT_METADATA=false to stop the schedule. Avoid concurrent local imports.
 
 ## Operate after approval
 

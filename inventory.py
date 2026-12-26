@@ -59,7 +59,10 @@ def read(path=CSV, gap_days=30):
         return normalize(csv.DictReader(f), gap_days)
 
 
-def wordpress(site, gap_days=30):
+STATMODELING = "https://statmodeling.stat.columbia.edu"
+
+
+def page_of_posts(client, site, page, **window):
     endpoint = site.rstrip("/") + "/wp-json/wp/v2/posts"
     params = dict(
         status="publish",
@@ -68,49 +71,47 @@ def wordpress(site, gap_days=30):
         per_page=100,
         _fields="id,date,title,link",
     )
+    response = client.get(endpoint, params=dict(params, page=page, **window))
+    response.raise_for_status()
+    count = int(response.headers["X-WP-Total"])
+    pages = int(response.headers["X-WP-TotalPages"])
+    rows = []
+    for post in response.json():
+        rows.append(
+            dict(
+                id=str(post["id"]),
+                published=post["date"],
+                title=html.unescape(post["title"]["rendered"]),
+                url=post["link"],
+            )
+        )
+    return rows, count, pages
+
+
+def wordpress(site, gap_days=30, delay=2):
+    if urlsplit(site).hostname == urlsplit(STATMODELING).hostname:
+        delay = max(delay, 3600)
     rows = []
     with httpx.Client(timeout=30) as client:
         page = 1
         while True:
-            response = client.get(endpoint, params=dict(params, page=page))
-            response.raise_for_status()
-            count = int(response.headers["X-WP-Total"])
-            pages = int(response.headers["X-WP-TotalPages"])
+            batch, count, pages = page_of_posts(client, site, page)
+            rows.extend(batch)
             if page == 1:
                 expected = count, pages
             if (count, pages) != expected or not 1 <= page <= pages:
                 raise ValueError("WordPress page totals changed")
-            for post in response.json():
-                rows.append(
-                    dict(
-                        id=str(post["id"]),
-                        published=post["date"],
-                        title=html.unescape(post["title"]["rendered"]),
-                        url=post["link"],
-                    )
-                )
             if page == pages:
                 break
             page += 1
-            time.sleep(2)
+            time.sleep(delay)
     posts = normalize(rows, gap_days)
     if len(posts) != count or len(rows) != count:
         raise ValueError("Incomplete or overlapping WordPress pages")
     return posts
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--csv", type=Path)
-    source.add_argument("--wordpress")
-    parser.add_argument("--gap-days", type=int, default=30)
-    args = parser.parse_args()
-    posts = (
-        read(args.csv, args.gap_days)
-        if args.csv
-        else wordpress(args.wordpress, args.gap_days)
-    )
+def write(posts):
     temp = CSV.with_suffix(".tmp")
     with temp.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, FIELDS, lineterminator="\n")
@@ -120,3 +121,19 @@ if __name__ == "__main__":
     print(
         f"{len(posts)} posts, {posts[0]['published']} through {posts[-1]['published']}"
     )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--csv", type=Path)
+    source.add_argument("--wordpress")
+    parser.add_argument("--gap-days", type=int, default=30)
+    parser.add_argument("--delay", type=int, default=2)
+    args = parser.parse_args()
+    posts = (
+        read(args.csv, args.gap_days)
+        if args.csv
+        else wordpress(args.wordpress, args.gap_days, args.delay)
+    )
+    write(posts)
