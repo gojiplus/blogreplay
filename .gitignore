@@ -12,3 +12,4 @@ audit/runs/
 data/observed.csv
 data/unresolved.csv
 audit/spam-links/earlier-copies.csv
+data/coverage.csv

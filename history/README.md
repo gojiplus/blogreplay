@@ -84,3 +84,12 @@ a new one. The earlier-copies table points to captures where both the
 anchor and its domain were absent before the affected observation.
 An earlier copy is evidence for reviewing a passage. It does not prove that
 all of the earlier wording was original.
+
+`python -m history.rss` streams two fixed GitHub revisions of the
+[Daily R archive](https://github.com/yufree/daily), retaining only dated
+metadata and outbound link fields. Those two revisions yielded 4,240
+rows with no usable external anchors. A feed date may differ from the
+publication date implied by the permalink. Unresolved paths are leads,
+including potential aliases. The yearly coverage file counts distinct
+observed URLs and separate unresolved paths, never a percentage of the
+unknown blog total.

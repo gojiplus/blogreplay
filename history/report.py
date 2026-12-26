@@ -2,7 +2,7 @@
 
 import csv
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -209,6 +209,38 @@ def build():
                 path,
                 dict(path=path, archive_capture="", archive_digest="", bluesky_post=""),
             )["bluesky_post"] = x["bluesky_post"]
+    feeds = {}
+    for file in sorted(ROOT.glob("feed-*.jsonl")):
+        for line in file.open():
+            feed = json.loads(line)
+            path = urlsplit(feed["url"]).path
+            if path in observed:
+                continue
+            pending.setdefault(
+                path,
+                dict(path=path, archive_capture="", archive_digest="", bluesky_post=""),
+            )
+            feeds[path] = feed
+    for path, row in pending.items():
+        feed = feeds.get(path, {})
+        row.update(
+            post_url=feed.get("url", "https://statmodeling.stat.columbia.edu" + path),
+            feed_title=feed.get("title", ""),
+            feed_date=feed.get("date", ""),
+            feed_source=(
+                (
+                    "https://github.com/yufree/daily/blob/"
+                    + feed["commit"]
+                    + "/"
+                    + feed["path"]
+                )
+                if feed
+                else ""
+            ),
+        )
+    alias_counts = Counter(unquote(p).rstrip("/").casefold() for p in pending)
+    for path, row in pending.items():
+        row["possible_alias"] = alias_counts[unquote(path).rstrip("/").casefold()] > 1
     write("data/unresolved.csv", [pending[p] for p in sorted(pending)])
     checked = dict(checks())
     old = {r["target"]: r for r in read(AUDIT / "broken-links/checks.csv")}
@@ -345,6 +377,27 @@ def build():
         )
     if recovery:
         write(AUDIT / "spam-links/earlier-copies.csv", recovery)
+
+    def counts(rows):
+        return Counter(r["published"][:4] for r in rows)
+
+    coverage = dict(
+        posts_observed=counts(posts),
+        unresolved_paths=Counter(k[1:5] for k in pending),
+        link_occurrences=counts(citations),
+        http_404_or_410=counts(r for r in citations if r["category"] == "missing"),
+        spam_review=counts(flagged),
+        earlier_copy=counts(recovery),
+        replacement_rows=counts(repairs),
+        with_candidate=counts(r for r in repairs if r["new_link"]),
+    )
+    write(
+        "data/coverage.csv",
+        [
+            dict(year=y, **{k: v[y] for k, v in coverage.items()})
+            for y in sorted(set().union(*coverage.values()))
+        ],
+    )
 
 
 if __name__ == "__main__":
