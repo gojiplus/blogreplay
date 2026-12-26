@@ -1,0 +1,1 @@
+{"page": 1, "observed": "2026-12-26T07:00:21.024057+00:00", "posts": [], "source": "https://statmodeling.stat.columbia.edu/wp-json/wp/v2/posts?status=publish&orderby=date&order=asc&per_page=100&_fields=id%2Cdate%2Ctitle%2Clink%2Ccontent.rendered&page=1&after=2004-12-31T23%3A59%3A59&before=2026-12-26T00%3A00%3A00", "http": 403, "retry_after": null, "count": null, "pages": null}
