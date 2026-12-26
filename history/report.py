@@ -262,6 +262,10 @@ def build():
         for i, line in enumerate(f.open(), 1):
             rec = json.loads(line)
             checked_copies[rec["snapshot"]] = (rec, f"{f}:{i}")
+    decisions = {
+        (x["post_url"], x["original_link"], x["new_link"]): x
+        for x in read(ROOT / "judgments.csv")
+    }
     comparison = comparisons()
     citations = []
     repairs = []
@@ -335,12 +339,20 @@ def build():
                 continue
             record, record_ref = checked_copies.get(new, ({}, ""))
             title = record.get("title", candidates.get(target, {}).get("title", ""))
+            judgment = decisions.get((url, a["href"], new), {})
             repairs.append(
                 dict(
                     **row,
                     new_link=new,
                     replacement_type="Wayback" if new else "unresolved",
-                    verification=status,
+                    verification="editorial match" if judgment else status,
+                    decision=judgment.get(
+                        "decision", "review" if new else "unresolved"
+                    ),
+                    reviewed_date_utc=judgment.get("reviewed_date_utc", ""),
+                    reviewer=judgment.get("reviewer", ""),
+                    reason=judgment.get("reason", ""),
+                    initial_status=status,
                     snapshot_time=new.split("/")[4] if new else "",
                     snapshot_http=record.get("http", ""),
                     snapshot_title=" ".join(title.split()),
@@ -390,6 +402,7 @@ def build():
         earlier_copy=counts(recovery),
         replacement_rows=counts(repairs),
         with_candidate=counts(r for r in repairs if r["new_link"]),
+        proposed=counts(r for r in repairs if r["decision"] == "propose"),
     )
     write(
         "data/coverage.csv",

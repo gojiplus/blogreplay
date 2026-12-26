@@ -93,3 +93,18 @@ def test_archive_verification():
         )
     assert data["title"] == "Paper"
     assert "Never save" not in str(data)
+
+
+def test_duplicate_references_have_independent_judgments():
+    from history.report import ROOT, read
+
+    rows = read(ROOT / "judgments.csv")
+    keys = {(r["post_url"], r["original_link"], r["new_link"]) for r in rows}
+    assert len(keys) == len(rows)
+    assert all(
+        x["reason"] and x["new_link"].startswith("https://web.archive.org/")
+        for x in rows
+    )
+    book = [r for r in rows if r["original_link"].endswith("/~gelman/book")]
+    assert len({x["post_url"] for x in book}) == 2
+    assert len({x["new_link"] for x in book}) == 1

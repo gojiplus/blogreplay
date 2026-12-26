@@ -93,3 +93,16 @@ publication date implied by the permalink. Unresolved paths are leads,
 including potential aliases. The yearly coverage file counts distinct
 observed URLs and separate unresolved paths, never a percentage of the
 unknown blog total.
+
+The replacement ledger preserves every referring post even when several
+posts share a URL. A judgment is keyed by the post URL, original link and
+specific archived copy. A different snapshot needs a new review. The
+decision column separates `propose` (credible substitute), `backup only`
+(access was inconclusive or the original responded), `review` (unassessed
+candidate) and `unresolved` (no candidate). A proposal never edits the site.
+Preserve previous judgments when a new version becomes available.
+
+The reviewer and UTC date identify who proposed each change and when.
+Codex judgments are suggestions based on the recorded evidence. They do
+not indicate approval by the blog owner. The check time and the date of
+the archived page are separate from that review date.
