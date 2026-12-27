@@ -138,3 +138,45 @@ cannot establish removal. The private `audit/broken-links/all-captures.csv`
 preserves each archived occurrence including repeated and superseded ones.
 A malformed hostname gets a separate classification. A proposed hostname
 correction requires a checked destination and a recorded editorial decision.
+
+## Spam review and recovery
+
+[Reviewed links](../audit/evidence/spam-review.csv) records the affected
+post, capture, link position, destination domain, initial assessment, revised
+assessment, reason, reviewer and earlier copy. The local by-post file also
+contains the exact href and anchor. The 2004 baseline uses the link numbers
+from the public index. Later rows use the anchor order in the post body.
+
+I screened destination names, commercial phrases, unrelated local services,
+repeated suspect domains and clusters of sales pitches in a single post.
+These are leads for editorial review. An old copy missing a link is
+consistent with a later edit, including a legitimate one. A strong commercial
+or contextual mismatch plus an earlier copy lacking both anchor and domain
+supports a likely spam judgment. Neither proves who edited the post or
+whether the link survives today. Comments were excluded.
+
+Run these commands from the project root with the local evidence package.
+
+```sh
+python -m history.report
+python -m history.recover
+python -m history.compare
+python -m history.report
+python -m history.passages
+python -m history.report
+```
+
+The comparison checks the individual post on both blog domains. A
+year/month/slug address also requires a matching displayed publication day.
+The earliest successful comparison is shown. Earlier checks remain in
+`audit/evidence/comparisons/`. An anchor match means that its text occurred
+somewhere in the earlier post. It does not establish the same link position.
+
+For pairs of Wayback pages with the same numeric post ID, the passage step
+uses Python's standard sequence matcher to isolate insertions in normalized
+text. The link and its exact anchor must appear together once, and at least
+five words must match on each side. The private earlier-copies table stores
+those two short fragments and the number of intervening words in the later
+version. Multiple links may refer to one insertion. A blank means no reliable
+boundary was established. Compare the pages before editing. No script edits
+the site or retains full posts.

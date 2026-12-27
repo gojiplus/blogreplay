@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlsplit
 
 from history.captures import DOMAIN, POST, choices
 from history.check import CHECKS, ROOT, documents, wordpress
-from history.recover import LOOKUPS, REVIEW
+from history.recover import LOOKUPS, REVIEW, versions
 
 AUDIT = ROOT.parent
 
@@ -214,7 +214,13 @@ def comparisons():
                     status = "anchor remains without domain"
                 else:
                     status = "anchor and domain absent"
-                out[data["url"], item["original_link"]] = (
+                key = data["url"], item["original_link"]
+                if (
+                    key in out
+                    and out[key][2].split("/")[4] <= data["snapshot"].split("/")[4]
+                ):
+                    continue
+                out[key] = (
                     status,
                     f"{path}:{i}",
                     data["snapshot"],
@@ -312,6 +318,9 @@ def build():
     candidates = {r["target"]: r for r in read(AUDIT / "replacements/candidates.csv")}
     spam = {(r["post"], r["target"]): r for r in read(AUDIT / "spam-links/review.csv")}
     judgments = {(r["id"], r["number"], r["domain"]): r for r in read(REVIEW)}
+    for decision in read(ROOT / "spam-review.csv"):
+        key = (decision["id"], decision["number"], decision["domain"])
+        judgments[key] = decision
     snapshots = lookup()
     with (ROOT / "2004-wayback.jsonl").open() as f:
         for i, line in enumerate(f, 1):
@@ -368,9 +377,9 @@ def build():
                 prior_finding=original.get("finding", ""),
             )
             citations.append(row)
-            review = spam.get((url, target)) or judgments.get(
+            review = judgments.get(
                 (p["post_id"], str(a["number"]), urlsplit(target).hostname)
-            )
+            ) or spam.get((url, target))
             if review:
                 link, status, ref = snapshots.get(
                     ("revision", url), ("", "not checked", "")
@@ -378,11 +387,27 @@ def build():
                 observed, source, copy = comparison.get(
                     (url, a["href"]), ("not compared", "", "")
                 )
+                if copy:
+                    ref = next(
+                        (
+                            snapshots[(k, u)][2]
+                            for k, u, _ in versions(url)
+                            if snapshots.get((k, u), ("",))[0] == copy
+                        ),
+                        source,
+                    )
+                    status = "compared"
                 flagged.append(
                     dict(
                         **row,
                         topic=review.get("category", "commercial insertion"),
                         assessment=review["assessment"],
+                        initial_assessment=review.get(
+                            "initial_assessment", review["assessment"]
+                        ),
+                        reason=review.get("reason", ""),
+                        reviewer=review.get("reviewer", ""),
+                        reviewed_date_utc=review.get("reviewed_date_utc", ""),
                         comparison_copy=copy
                         or link
                         or review.get("comparison_copy", ""),
@@ -451,6 +476,19 @@ def build():
     write(AUDIT / "broken-links/by-post.csv", citations)
     write(AUDIT / "spam-links/by-post.csv", flagged)
     write(AUDIT / "replacements/by-post.csv", repairs)
+    contexts = {}
+    for file in sorted((ROOT / "passages").glob("*.jsonl")):
+        for i, line in enumerate(file.open(), 1):
+            record = json.loads(line)
+            for entry in record.get("review", []):
+                if entry["match"]:
+                    key = (
+                        record["post_id"],
+                        record["source"],
+                        record["earlier"],
+                        entry["original_link"],
+                    )
+                    contexts[key] = (entry["match"], f"{file}:{i}")
     recovery = []
     for r in flagged:
         if r["comparison_result"] != "anchor and domain absent":
@@ -459,6 +497,10 @@ def build():
         observed = r["observed"].replace("-", "").replace("T", "").replace(":", "")
         if capture[:8] >= observed[:8]:
             continue
+        context, record_ref = contexts.get(
+            (r["post_id"], r["source"], r["comparison_copy"], r["original_link"]),
+            ({}, ""),
+        )
         recovery.append(
             dict(
                 post_id=r["post_id"],
@@ -472,6 +514,10 @@ def build():
                 earlier_date=capture,
                 earlier_post=r["comparison_copy"],
                 comparison_record=r["comparison_record"],
+                preceding_words=context.get("before", ""),
+                following_words=context.get("after", ""),
+                added_words=context.get("inserted_words", ""),
+                passage_record=record_ref,
                 recommendation="Compare with earlier copy before editing",
             )
         )

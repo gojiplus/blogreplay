@@ -185,3 +185,50 @@ def test_stop_after_inflight_lookups(monkeypatch, tmp_path):
     recover.run([("citation", str(i), "20040101") for i in range(12)])
     receipts = [json.loads(s) for s in next(tmp_path.glob("*.jsonl")).open()]
     assert {r["url"] for r in receipts} == {"0", "1", "2"}
+
+
+def test_monthly_archive_requires_same_date():
+    import pytest
+
+    old = HTML.replace(
+        URL.encode(), b"http://andrewgelman.com/2008/01/example/"
+    ).replace(
+        b'<time class="entry-date" datetime="2008-01-01T13:57:23-05:00">Jan</time>',
+        b'<span class="postdate">1 January 2008, 1:57 pm</span>',
+    )
+    assert compare(old, URL, [])["title"] == "A & B"
+    with pytest.raises(ValueError):
+        compare(old.replace(b"1 January", b"2 January"), URL, [])
+    with pytest.raises(ValueError):
+        compare(old.replace(b"andrewgelman.com", b"example.org"), URL, [])
+
+
+def test_only_unambiguous_insertions_have_recovery_context():
+    from history.passages import excerpt
+
+    before, after = "one two three four five", "six seven eight nine ten"
+    old = f"{before} {after}"
+    new = f"{before} inserted store link {after}"
+    assert excerpt(old, new, "store link") == dict(
+        before=before, after=after, inserted_words=3
+    )
+    assert excerpt(old, new + " store link", "store link") is None
+    assert excerpt(old.replace("five", "different"), new, "store link") is None
+    assert excerpt(old, new, "two") is None
+    assert excerpt(old, old + " store link", "store link") is None
+
+
+def test_spam_judgments_refer_to_dated_sources():
+    from history.report import ROOT, read
+
+    rows = read(ROOT / "spam-review.csv")
+    assert len(rows) == len({(r["post_url"], r["number"]) for r in rows})
+    for row in rows:
+        assert row["reason"] and row["reviewer"]
+        assert row["comparison_copy"].startswith("https://web.archive.org/web/")
+        assert (
+            row["comparison_copy"].split("/")[4][:8]
+            < row["observed"].replace("-", "")[:8]
+        )
+        if row["assessment"] == "likely spam":
+            assert row["comparison_result"] == "anchor and domain absent"

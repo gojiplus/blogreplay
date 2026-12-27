@@ -12,14 +12,14 @@ Publishing starts disabled. Twitter/X is left for a future adapter.
 | --- | --- | --- |
 | [Inventory](#statmodeling-coverage) | [Observed posts](data/archive/observed.csv) | Partial. See [annual coverage](data/archive/coverage.csv). |
 | [Broken links](audit/broken-links/) | [Destination checks](audit/broken-links/checks.csv) | 2004 only |
-| [Spam links](audit/spam-links/) | [Editorial review](audit/spam-links/review.csv) | 2004 only |
+| [Spam links](audit/spam-links/) | [Dated comparisons and judgments](audit/evidence/spam-review.csv) | [Review method and limits](history/#spam-review-and-recovery) |
 | [Replacements](audit/replacements/) | [Replacement candidates](audit/replacements/candidates.csv) | 2004 only |
 | [Posting bot](#operate-after-approval) | [Replay state and log](data/state.json) | Dry run by default |
 
 The public [archive checkpoint](data/archive/) from December 26, 2026 at
 20:34 UTC spans 2004–2026. It includes historical observations and labels
 inferred URLs. Multiple addresses for a single post ID remain visible.
-The three 2004 reviews above are the original baseline.
+The 2004 checks and replacement lists above are the original baseline.
 The annual table summarizes the wider audit. Full check logs stay local
 because some third-party links carry session information.
 

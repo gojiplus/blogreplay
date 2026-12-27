@@ -9,23 +9,30 @@ from itertools import batched
 
 import httpx
 
-from history.check import ROOT, documents
+from history.check import ROOT
 
 REVIEW = ROOT / "editorial.csv"
 LOOKUPS = ROOT / "availability"
 
 
+def versions(url):
+    yield "revision", url, "20130101"
+    if url.split("/")[3] < "2019":
+        old = url.replace(
+            "https://statmodeling.stat.columbia.edu", "http://andrewgelman.com"
+        )
+        yield "legacy", old, "20160101"
+        if url.split("/")[3] < "2013":
+            yield "monthly", "/".join(
+                old.split("/")[:5] + old.split("/")[6:]
+            ), "20121201"
+
+
 def queries():
-    with REVIEW.open() as f:
-        ids = {row["id"] for row in csv.DictReader(f)}
-    for record in documents():
-        for post in record.get("posts", []):
-            if post["id"] in ids:
-                yield ("revision", post["url"], "20130101")
-    with (ROOT.parent / "spam-links/review.csv").open() as f:
-        for post in csv.DictReader(f):
-            if not post["comparison_copy"]:
-                yield "revision", post["post"], "20130101"
+    with (ROOT.parent / "spam-links/by-post.csv").open() as f:
+        for row in csv.DictReader(f):
+            if row["comparison_result"] != "anchor and domain absent":
+                yield from versions(row["post_url"])
 
 
 def citations():
