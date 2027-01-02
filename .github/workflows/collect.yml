@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v7
         if: steps.status.outputs.state == 'ready'
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - if: steps.status.outputs.state == 'ready'
         run: pip install -r history/requirements.txt
       - if: steps.status.outputs.state == 'ready'
