@@ -30,7 +30,7 @@ separate review tables by post. The three link reviews share a
 
 ## Preview offline after installing dependencies
 
-Run from the repository root with Python 3.13. No account is needed.
+Run from the repository root with Python 3.14. No account is needed.
 
 ```sh
 python3 -m venv .venv
